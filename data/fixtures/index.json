@@ -1,0 +1,29 @@
+{
+  "pages": {
+    "https://shop.proteinpeak-foods.example/products/choco-almond-protein-bar": {
+      "title": "ProteinPeak Choco Almond Protein Bar",
+      "scenario": {
+        "baseline": "choco_almond_baseline.md",
+        "changed": "choco_almond_changed.md",
+        "corrected": "choco_almond_corrected.md"
+      }
+    },
+    "https://shop.proteinpeak-foods.example/products/peanut-butter-crunch-bar": {
+      "title": "ProteinPeak Peanut Butter Crunch Bar",
+      "file": "pb_crunch_baseline.md"
+    },
+    "https://www.greencrunch-snacks.example/shop/roasted-chana-protein": {
+      "title": "GreenCrunch Roasted Chana Protein Snack",
+      "file": "chana_baseline.md"
+    },
+    "https://fitfuelbars.example/p/whey-isolate-bar": {
+      "title": "FitFuel Whey Isolate Bar",
+      "file": "whey_bar_baseline.md"
+    },
+    "https://fitfuelbars.example/p/oats-berry-bar": {
+      "title": "FitFuel Oats & Berry Bar",
+      "file": "oats_berry_baseline.md"
+    }
+  },
+  "regulatory_page": "regulatory_listing.md"
+}

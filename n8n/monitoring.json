@@ -1,0 +1,365 @@
+{
+  "name": "RivalSens — Scheduled Monitoring",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "name": "Every 6 hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "apiBase",
+              "value": "http://localhost:8000",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "telegramChatId",
+              "value": "REPLACE_WITH_TELEGRAM_CHAT_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "notes": "Edit once after import: apiBase = where the RivalSens backend is reachable from n8n; telegramChatId = your chat."
+    },
+    {
+      "parameters": {
+        "jsCode": "// One execution id per 6-hour window and product. If n8n re-runs this window (retry, manual re-execute,\n// duplicate trigger) the SAME run_key is sent and the backend treats it as a no-op.\n// A manual \"Run now\" is a deliberate new run, so it gets its own key per execution.\nconst slot = Math.floor(Date.now() / (6 * 3600 * 1000));\nconst manual = $('Run now').isExecuted;\nreturn [{ json: { slot, prefix: manual ? `manual-${$execution.id}` : `sched-${slot}` } }];"
+      },
+      "name": "Stable run keys",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.apiBase }}/monitor/targets",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "name": "Get active targets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "RivalSens API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const { prefix } = $('Stable run keys').first().json;\nconst seen = new Set();\nconst out = [];\nfor (const t of $input.first().json.targets || []) {\n  if (seen.has(t.product_id)) continue;\n  seen.add(t.product_id);\n  out.push({ json: { product_id: t.product_id, product: t.product_name, run_key: `${prefix}-p${t.product_id}` } });\n}\nreturn out;"
+      },
+      "name": "One item per product",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "name": "Iterate products",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.apiBase }}/monitor/run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({run_key: $json.run_key, product_ids: [$json.product_id], trigger: 'n8n'}) }}"
+      },
+      "name": "Run monitoring (Python extracts, evaluates, stores findings)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        120
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "RivalSens API token"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.apiBase }}/system/n8n-executions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({workflow: $workflow.name, execution_id: String($execution.id), status: 'success', run_key: $json.run_key, summary: `${$json.snapshots_ok} ok / ${$json.snapshots_failed} failed / ${$json.findings_opened} opened / ${$json.findings_reopened} reopened / ${$json.findings_resolved} resolved` + ($json.duplicate ? ' (duplicate request ignored)' : '')}) }}"
+      },
+      "name": "Record result",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        60
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "RivalSens API token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.apiBase }}/system/n8n-executions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({workflow: $workflow.name, execution_id: String($execution.id), status: 'error', run_key: $('One item per product').item.json.run_key, summary: 'monitor request failed after retries: ' + ($json.error ? ($json.error.message || JSON.stringify($json.error)) : 'unknown')}) }}"
+      },
+      "name": "Record failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "RivalSens API token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { done: true, at: new Date().toISOString() } }];"
+      },
+      "name": "Summarise",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -120
+      ]
+    }
+  ],
+  "connections": {
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 6 hours": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Stable run keys",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stable run keys": {
+      "main": [
+        [
+          {
+            "node": "Get active targets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get active targets": {
+      "main": [
+        [
+          {
+            "node": "One item per product",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per product": {
+      "main": [
+        [
+          {
+            "node": "Iterate products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Iterate products": {
+      "main": [
+        [
+          {
+            "node": "Summarise",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run monitoring (Python extracts, evaluates, stores findings)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run monitoring (Python extracts, evaluates, stores findings)": {
+      "main": [
+        [
+          {
+            "node": "Record result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record result": {
+      "main": [
+        [
+          {
+            "node": "Iterate products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record failure": {
+      "main": [
+        [
+          {
+            "node": "Iterate products",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all"
+  },
+  "tags": [
+    {
+      "name": "RivalSens"
+    }
+  ],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

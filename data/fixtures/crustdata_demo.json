@@ -1,0 +1,35 @@
+{
+  "_note": "FICTIONAL companies for DEMO MODE only",
+  "companies": [
+    {
+      "id": "demo-001",
+      "name": "ProteinPeak Foods (FICTIONAL)",
+      "domain": "proteinpeak-foods.example",
+      "industry": "Food and Beverage Manufacturing",
+      "employee_count": 38,
+      "headquarters": "Bengaluru, India (fictional)",
+      "country": "IND",
+      "description": "FICTIONAL demo company: D2C protein bars sold through its own storefront and marketplaces."
+    },
+    {
+      "id": "demo-002",
+      "name": "GreenCrunch Snacks (FICTIONAL)",
+      "domain": "greencrunch-snacks.example",
+      "industry": "Food and Beverage Manufacturing",
+      "employee_count": 22,
+      "headquarters": "Pune, India (fictional)",
+      "country": "IND",
+      "description": "FICTIONAL demo company: roasted high-protein savoury snacks."
+    },
+    {
+      "id": "demo-003",
+      "name": "FitFuel Bars Co. (FICTIONAL)",
+      "domain": "fitfuelbars.example",
+      "industry": "Food and Beverage Manufacturing",
+      "employee_count": 61,
+      "headquarters": "Hyderabad, India (fictional)",
+      "country": "IND",
+      "description": "FICTIONAL demo company: whey and oat based fitness bars."
+    }
+  ]
+}
